@@ -1,0 +1,1030 @@
+
+========================================================= last known good v5- added main menu to perform tasks also added an extra option to only view and export bad urls from the trace file --------======================================
+
+import harLoader
+import urlDetails
+import urlPerformanceAnalysis
+import samlDecoder
+import tkinter as tk
+from tkinter import filedialog, simpledialog, messagebox
+import json
+from termcolor import colored
+import sys
+
+
+def display_terminal_data(urls, bad_urls):
+    """Display extracted URLs or domains in a readable terminal format, then list bad URLs."""
+    print(colored("\n*** Extracted Data ***\n", "green"))
+    for url in urls:
+        if "domain" in url:  # Case for domains
+            print(f"Domain: {url['domain']}")
+        elif "url" in url:  # Case for full URLs
+            print(f"\nURL: {url['url']}")
+            print(f"Status Code: {url.get('status_code', 'N/A')}")
+            if url.get("post_data"):
+                print(f"Post Data: {url['post_data']}")
+            if url.get("timings"):
+                print("Timings:")
+                for timing, value in url.get("timings", {}).items():
+                    print(f"  {timing.capitalize()}: {value} ms")
+        print("-" * 50)
+
+    # Always show the bad URLs section at the end (as you requested to keep this behavior)
+    print(colored("\n*** URLs with Errors (4xx / 5xx) ***\n", "red"))
+    for bad_url in bad_urls:
+        print(f"URL: {bad_url['url']}")
+        print(f"Status Code: {bad_url['status_code']}")
+        print("-" * 50)
+
+
+def display_only_bad_urls(bad_urls):
+    """Display only bad URLs (4xx/5xx) in a clean block."""
+    if not bad_urls:
+        print(colored("No bad URLs (4xx/5xx) found in this trace.", "yellow"))
+        return
+
+    print(colored("\n=== Bad URLs (4xx/5xx) ===", "red"))
+    for bad_url in bad_urls:
+        print(f"URL: {bad_url.get('url', 'N/A')}")
+        print(f"Status Code: {bad_url.get('status_code', 'N/A')}")
+        print("-" * 50)
+    print(colored(f"Total bad URLs: {len(bad_urls)}", "green"))
+
+
+def export_to_text(file_name, data):
+    """Export data (domains or URLs) to a text file."""
+    with open(file_name, "w", encoding="utf-8") as f:
+        for item in data:
+            if "domain" in item:
+                f.write(item["domain"] + "\n")
+            elif "url" in item:
+                f.write(f"URL: {item['url']}, Status Code: {item.get('status_code', 'N/A')}\n")
+                if item.get("post_data"):
+                    f.write(f"Post Data: {item['post_data']}\n")
+                if item.get("timings"):
+                    f.write(f"Timings: {item['timings']}\n\n")
+    print(colored(f"Data successfully exported to {file_name}", "green"))
+
+
+def export_bad_urls_to_text(file_name, bad_urls):
+
+    with open(file_name, "w", encoding="utf-8") as f:
+        # Go through each bad URL item in the list to get the 'url' and 'status_code' values
+        for item in bad_urls:
+            # If the key is missing, i am using  a default value in this case NA
+            url = item.get("url", "") #usign empty string if url is not present in dictionalry for bad_urls
+            status_code = item.get("status_code", "N/A")
+
+            # Build a simple text line for this entry and wrapping all in a single string so that we can append to file
+            line = "URL: " + str(url) + ", Status Code: " + str(status_code) + "\n"
+
+            # Write the line to the file
+            f.write(line)
+
+    # Let the user know it worked
+    print(colored("Bad URLs successfully exported to " + file_name, "green"))
+    
+    
+def display_performance_data(performance_data):
+    """Display URL performance data in a beautified format with additional details."""
+    if not performance_data:
+        print("No matching results found for performance analysis.")
+        return
+
+    print("\033[92m--- URL Performance Analysis Results ---\033[0m")
+    print("=" * 50)
+
+    for data in performance_data:
+        print(colored(f"URL: {data.get('url', 'N/A')}", "red"))
+        print(colored(f"Status Code: {data.get('status_code', 'N/A')}", "green"))
+
+        print("\033[92mDetails:\033[0m")
+        print(f"\tServer: {data.get('server', 'N/A')}")
+        print(f"\tRedirected URL: {data.get('redirect_url', 'N/A')}")
+        print(f"\tAccepted Encoding: {data.get('accept_encoding', 'N/A')}")
+        print(f"\tUser-Agent: {data.get('user_agent', 'N/A')}")
+
+        print("\n\033[92mPerformance Timings:\033[0m")
+        timings = data.get("timings", {})
+        print(colored(f"\tBlocked: {timings.get('blocked', 'N/A')} ms", "green"))
+        print(colored(f"\tDNS lookup: {timings.get('dns', 'N/A')} ms", "green"))
+        print(colored(f"\tConnect: {timings.get('connect', 'N/A')} ms", "green"))
+        print(colored(f"\tSend: {timings.get('send', 'N/A')} ms", "green"))
+        print(colored(f"\tWait: {timings.get('wait', 'N/A')} ms", "green"))
+        print(colored(f"\tReceive: {timings.get('receive', 'N/A')} ms", "green"))
+
+        print(colored(f"\nTotal Time: {data.get('total_time', 'N/A')} ms", "red"))
+        print("-" * 50)
+
+
+def ask_to_continue():
+    """
+    Ask the user if they want to continue.
+    Returns True to continue, False to quit (if 'q' or 'Q' is entered).
+    """
+    user_input = input("\nPress any key to continue, or press 'Q' to quit: ").strip().lower()
+    return user_input != 'q'
+
+
+def main_menu():
+    menu = (
+        #adding \n for line break in between so the main menu feels a little spacious 
+        "\n========== Main Menu ==========\n"
+        "\n"
+        "1) Extract Domains or Complete URLs and Print\n"
+        "\n" 
+        "2) Export the total URLs from this trace file\n"
+        "\n"
+        "3) View URLs with errors (4xx/5xx)\n"
+        "\n"
+        "4) Perform analysis for a URL, domain, or keyword available in the trace file\n"
+        "\n"
+        "5) Decode SAML Response\n"
+        "\n"
+        "6) Exit Program\n"
+        "\n"
+    )
+    print(colored(menu, "green", attrs=["bold"])) #using termcolor to make the main menu as bold :> 
+
+##############==================  Main ====================#############
+if __name__ == "__main__":
+    try:
+        # Initialize Tkinter root (only for file dialogs; no main window)
+        tk_root = tk.Tk()
+        tk_root.withdraw()
+
+        # File dialog for HAR file selection
+        har_file_path = filedialog.askopenfilename(
+            title="Select HAR File",
+            filetypes=[("HAR files", "*.har"), ("All files", "*.*")]
+        )
+        print(har_file_path)
+
+        if not har_file_path:
+            print("\nNo file selected. Exiting.")
+            sys.exit(0)
+
+        # Load HAR data
+        har_data = harLoader.load_har(har_file_path)
+
+        # Pre-compute commonly used lists
+        full_urls = urlDetails.extract_urls(har_data, extract_domains=False)
+        bad_urls = urlDetails.highlight_bad_status(full_urls)
+        domain_list = urlDetails.extract_urls(har_data, extract_domains=True)
+
+        # Main loop
+        while True:
+            main_menu()
+            choice = input("Select an option (1-6): ").strip()
+
+            if choice == "1":
+                # Extract Domains or Complete URLs and Print (keeps showing bad URLs at the end)
+                sub = input("\nType 'd' to print domains only, or 'u' to print full URLs: ").strip().lower()
+                if sub == 'd':
+                    display_terminal_data(domain_list, bad_urls)
+                    print(colored(f"\nTotal domains: {len(domain_list)}", "green"))
+                elif sub == 'u':
+                    display_terminal_data(full_urls, bad_urls)
+                    print(colored(f"\nTotal URLs: {len(full_urls)}", "green"))
+                else:
+                    print(colored("Invalid selection. Returning to main menu.", "red"))
+
+                if not ask_to_continue():
+                    break
+
+            elif choice == "2":
+                # Export ALL URLs
+                file_name = filedialog.asksaveasfilename(
+                    title="Save Extracted URLs",
+                    defaultextension=".txt",
+                    filetypes=[("Text Files", "*.txt"), ("All Files", "*.*")]
+                )
+                if file_name:
+                    export_to_text(file_name, full_urls)
+                    print(colored(f"Total URLs exported: {len(full_urls)}", "green"))
+                else:
+                    print(colored("File name not provided. Export skipped.", "red"))
+
+                if not ask_to_continue():
+                    break
+
+            elif choice == "3":
+                # View only bad URLs (4xx/5xx)
+                display_only_bad_urls(bad_urls)
+                # Optional export of just bad URLs
+                do_export = input("Export these bad URLs to a file? (yes/no): ").strip().lower()
+                if do_export == "yes":
+                    file_name = filedialog.asksaveasfilename(
+                        title="Save Bad URLs (4xx/5xx)",
+                        defaultextension=".txt",
+                        filetypes=[("Text Files", "*.txt"), ("All Files", "*.*")]
+                    )
+                    if file_name:
+                        export_bad_urls_to_text(file_name, bad_urls)
+                    else:
+                        print(colored("File name not provided. Export skipped.", "red"))
+
+                if not ask_to_continue():
+                    break
+
+            elif choice == "4":
+                # Perform Performance Analysis for URL/Domain
+                while True:
+                    target_keyword = input(
+                        "\nEnter a keyword, domain, or URL for performance analysis (or press Enter to go back to Main Menu): "
+                    ).strip()
+                    if not target_keyword:
+                        # User pressed Enter with no input -> go back to main menu
+                        print(colored("Returning to Main Menu...", "yellow"))
+                        break
+
+                    # Run analysis directly (no initial yes/no gate)
+                    performance_data = urlPerformanceAnalysis.analyze_performance(har_data, target_keyword)
+                    performance_data_sorted = sorted(
+                        performance_data, key=lambda x: x.get("status_code", 0)
+                    )
+                    display_performance_data(performance_data_sorted)
+
+                    # Ask to analyze another
+                    repeat_choice = input("\nAnalyze another? Type 'yes' to continue or press any other key to stop: ").strip().lower()
+                    if repeat_choice != "yes":
+                        print(colored("Exiting performance analysis...", "green"))
+                        break
+
+                if not ask_to_continue():
+                    break
+
+            elif choice == "5":
+                # Decode SAML Responses
+                saml_requests = samlDecoder.detect_saml(har_data)
+                saml_data = []
+                for req in saml_requests:
+                    try:
+                        decoded_data = samlDecoder.decode_saml(req)
+                        parsed_data = samlDecoder.parse_saml_xml(decoded_data)
+                        saml_data.append(parsed_data)
+                    except Exception as e:
+                        print(colored(f"Failed to decode SAML response: {e}", "red"))
+                if saml_data:
+                    print("\n*** Decoded SAML Responses ***")
+                    for i, saml in enumerate(saml_data, start=1):
+                        print(f"SAML [{i}]:")
+                        print(f"  Issuer: {saml.get('Issuer')}")
+                        print(f"  Audience: {saml.get('Audience')}")
+                        print(f"  NameID: {saml.get('NameID')}")
+                        print(f"  NotOnOrAfter: {saml.get('NotOnOrAfter')}\n")
+                else:
+                    print(colored("No SAML responses detected.", "green"))
+
+                if not ask_to_continue():
+                    break
+
+            elif choice == "6":
+                print(colored("\nAll tasks are completed.", "green"))
+                print(colored("Mission Accomplished , Adios"),"green")
+                break
+
+            else:
+                print(colored("Invalid option. Please select 1-6.", "red"))
+
+        sys.exit(0)
+
+    except KeyboardInterrupt:
+        print("\nProgram interrupted by user (Ctrl+C). Exiting...")
+        sys.exit(0)
+    except FileNotFoundError:
+        print("The selected file could not be found. Please select a valid HAR file.")
+        sys.exit(1)
+    except json.JSONDecodeError:
+        print("Failed to parse the HAR file.")
+        sys.exit(1)
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}")
+        sys.exit(1)
+		
+		
+		
+================================================== Last knwon good v4 -. exception handling for ctrl + c block as well , plus added a sorting functionality to sort the list of urls hits when we give url for analysis by status code so anything bad i.e status 4.03's or 500s are visible at last  =========
+
+
+import harLoader
+import urlDetails
+import urlPerformanceAnalysis
+import samlDecoder
+import tkinter as tk
+from tkinter import filedialog, simpledialog, messagebox
+import json
+from termcolor import colored
+import sys 
+
+def display_terminal_data(urls, bad_urls):
+    """Display extracted URLs or domains in the terminal."""
+    print(colored("\n *** Extracted Data *** \n", "green"))
+    for url in urls:
+        if "domain" in url:
+            print(f"{url['domain']}")
+        elif "url" in url:
+            print(f"URL: {url['url']}, Status Code: {url.get('status_code', 'N/A')}")
+            if url.get("post_data"):
+                print(f"Post Data: {url['post_data']}")
+            if url.get("timings"):
+                print(f"Timings: {url.get('timings')}\n")
+    print(colored("\n *** URLs with Errors (4xx / 5xx) *** \n", "green"))
+    for bad_url in bad_urls:
+        print(f"URL: {bad_url['url']}, Status Code: {bad_url['status_code']}")
+
+def export_to_text(file_name, data):
+    """Export data to a text file."""
+    with open(file_name, "w", encoding="utf-8") as f:
+        for item in data:
+            if "domain" in item:
+                f.write(item["domain"] + "\n")
+            elif "url" in item:
+                f.write(f"URL: {item['url']}, Status Code: {item.get('status_code', 'N/A')}\n")
+                if item.get("post_data"):
+                    f.write(f"Post Data: {item['post_data']}\n")
+                if item.get("timings"):
+                    f.write(f"Timings: {item['timings']}\n\n")
+        print(colored(f"Data successfully exported to {file_name}", "green"))
+
+def display_performance_data(performance_data):
+    """Display URL performance data in a beautified format with additional details."""
+    if not performance_data:
+        print("No matching results found for performance analysis.")
+        return
+
+    print("\033[92m--- URL Performance Analysis Results ---\033[0m")
+    print("=" * 50)
+
+    for data in performance_data:
+        print(colored(f"URL: {data['url']}", "red"))
+        print(colored(f"Status Code: {data['status_code']}", "green"))
+
+        print("\033[92mDetails:\033[0m")
+        print(f"\tServer: {data.get('server', 'N/A')}")
+        print(f"\tRedirected URL: {data.get('redirect_url', 'N/A')}")
+        print(f"\tAccepted Encoding: {data.get('accept_encoding', 'N/A')}")
+        print(f"\tUser-Agent: {data.get('user_agent', 'N/A')}")
+
+        print("\n\033[92mPerformance Timings:\033[0m")
+        timings = data.get("timings", {})
+        print(colored(f"\tBlocked: {timings.get('blocked', 'N/A')} ms", "green"))
+        print(colored(f"\tDNS lookup: {timings.get('dns', 'N/A')} ms", "green"))
+        print(colored(f"\tConnect: {timings.get('connect', 'N/A')} ms", "green"))
+        print(colored(f"\tSend: {timings.get('send', 'N/A')} ms", "green"))
+        print(colored(f"\tWait: {timings.get('wait', 'N/A')} ms", "green"))
+        print(colored(f"\tReceive: {timings.get('receive', 'N/A')} ms", "green"))
+
+        print(colored(f"\nTotal Time: {data.get('total_time', 'N/A')} ms", "red"))
+        print("-" * 50)
+
+            ##############==================  Main ====================#############
+
+if __name__ == "__main__":
+    # File dialog for HAR file selection
+    har_file_path = filedialog.askopenfilename(
+        title="Select HAR File",
+        filetypes=[("HAR files", "*.har"), ("All files", "*.*")]
+    )
+
+    if not har_file_path:
+        print("\nNo file selected. Exiting.")
+        exit()
+
+    try:
+        # Load HAR data
+        har_data = harLoader.load_har(har_file_path)
+
+        # Extract full URLs for bad status detection
+        full_urls = urlDetails.extract_urls(har_data, extract_domains=False)
+        bad_urls = urlDetails.highlight_bad_status(full_urls)
+
+        # Extract domains/SNI or full URL list
+        user_choice = messagebox.askquestion(
+            "Extract Mode",
+            "If you would like to extract only the list of domains (Yes) \nIf you want the full URL list available in the trace file (No) "
+        )
+        extract_domains = user_choice == "yes"
+
+        # Extract domains/SNI or full URLs based on user choice
+        urls = full_urls if not extract_domains else urlDetails.extract_urls(har_data, extract_domains=True)
+
+        # Display extracted data and bad URLs in terminal
+        display_terminal_data(urls, bad_urls)
+
+        # Prompt for exporting data AFTER displaying it
+        export_choice = messagebox.askquestion(
+            "Export Data",
+            "Do you want to export the list of Urls in the trace file ? \n( Yes to proceed )"
+        )
+        if export_choice == "yes":
+            file_name = filedialog.asksaveasfilename(
+                title="Save Extracted Data",
+                defaultextension=".txt",
+                filetypes=[("Text Files", "*.txt"), ("All Files", "*.*")]
+            )
+            if file_name:
+                export_to_text(file_name, urls)
+                print(f"\nData successfully exported to {file_name}")
+            else:
+                print(colored("File name not provided. Export skipped.","red"))
+
+        # Performance Analysis Option
+        while True:
+            performance_choice = input(
+                "\033[92m\nDo you want to perform analysis for a URL, domain, or keyword\navailable in the trace file? Type 'yes' to analyze or 'no' to skip: \033[0m"
+            ).strip().lower()
+
+            if performance_choice == "no":  # Exit performance analysis loop
+                print(colored("Skipping performance analysis...", "green"))
+                break
+            elif performance_choice == "yes":
+                target_keyword = input(
+                    "\033[92m\nEnter a keyword, domain, or URL for performance analysis: \033[0m"
+                ).strip()
+                if target_keyword:
+                    # Perform analysis for the given keyword/URL
+                    performance_data = urlPerformanceAnalysis.analyze_performance(
+                        har_data, target_keyword.strip()
+                    )
+
+                    # Sort results by status code in ascending order (errors last)
+                    performance_data_sorted = sorted(performance_data, key=lambda x: x["status_code"])
+
+                    # Call display_performance_data to beautify sorted performance results
+                    display_performance_data(performance_data_sorted)
+
+                # Prompt the user if they want to analyze another URL
+                repeat_choice = input(
+                    "\033[92m\nDo you want to analyze another URL or keyword? Type 'yes' to analyze or 'no' to skip: \033[0m"
+                ).strip().lower()
+                if repeat_choice == "no":
+                    print(colored("Exiting performance analysis loop...", "green"))
+                    break
+        # SAML Decoding Option
+        saml_choice = input(
+            "\033[92m\nDo you want to decode SAML responses? (yes/no): \033[0m"
+        ).strip().lower()
+        if saml_choice == "yes":
+            saml_requests = samlDecoder.detect_saml(har_data)
+            saml_data = []
+            for req in saml_requests:
+                try:
+                    decoded_data = samlDecoder.decode_saml(req)
+                    parsed_data = samlDecoder.parse_saml_xml(decoded_data)
+                    saml_data.append(parsed_data)
+                except Exception as e:
+                    print(colored(f"Failed to decode SAML response: {e}","green"))
+            if saml_data:
+                print("\n*** Decoded SAML Responses ***")
+                for i, saml in enumerate(saml_data, start=1):
+                    print(f"SAML [{i}]:")
+                    print(f"Issuer: {saml.get('Issuer')}")
+                    print(f"Audience: {saml.get('Audience')}")
+                    print(f"NameID: {saml.get('NameID')}")
+                    print(f"NotOnOrAfter: {saml.get('NotOnOrAfter')}\n")
+            else:
+                print(colored("No SAML responses detected.","green"))
+            
+        # Restart or Exit
+        print(colored("\nAll tasks are completed.","green"))
+        print("Code: Mission Accomplished.")
+        exit()
+            
+    except KeyboardInterrupt:  # Catch Ctrl+C interruption
+        print("\nProgram interrupted by user (Ctrl+C). Exiting...")
+        sys.exit(0)
+
+    except FileNotFoundError:
+        print("The selected file could not be found. Please select a valid HAR file.")
+    except json.JSONDecodeError:
+        print("Failed to parse the HAR file.")
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}")
+        sys.exit(1)
+
+
+
+
+====================================================== Last known Good v3 with styling ====================================
+
+
+import harLoader
+import urlDetails
+import urlPerformanceAnalysis
+import samlDecoder
+import tkinter as tk
+from tkinter import filedialog, simpledialog, messagebox
+import json
+from termcolor import colored
+
+def display_terminal_data(urls, bad_urls):
+    """Display extracted URLs or domains in the terminal."""
+    print(colored("\n *** Extracted Data *** \n", "green"))
+    for url in urls:
+        if "domain" in url:
+            print(f"Domain: {url['domain']}")
+        elif "url" in url:
+            print(f"URL: {url['url']}, Status Code: {url.get('status_code', 'N/A')}")
+            if url.get("post_data"):
+                print(f"Post Data: {url['post_data']}")
+            if url.get("timings"):
+                print(f"Timings: {url.get('timings')}\n")
+    print(colored("\n *** URLs with Errors (4xx / 5xx) *** \n", "green"))
+    for bad_url in bad_urls:
+        print(f"URL: {bad_url['url']}, Status Code: {bad_url['status_code']}")
+
+def export_to_text(file_name, data):
+    """Export data to a text file."""
+    with open(file_name, "w", encoding="utf-8") as f:
+        for item in data:
+            if "domain" in item:
+                f.write(item["domain"] + "\n")
+            elif "url" in item:
+                f.write(f"URL: {item['url']}, Status Code: {item.get('status_code', 'N/A')}\n")
+                if item.get("post_data"):
+                    f.write(f"Post Data: {item['post_data']}\n")
+                if item.get("timings"):
+                    f.write(f"Timings: {item['timings']}\n\n")
+        print(colored(f"Data successfully exported to {file_name}", "green"))
+
+def display_performance_data(performance_data):
+    """Display URL performance data in a beautified format with additional details."""
+    if not performance_data:
+        print("No matching results found for performance analysis.")
+        return
+
+    print("\033[92m--- URL Performance Analysis Results ---\033[0m")
+    print("=" * 50)
+
+    for data in performance_data:
+        print(colored(f"URL: {data['url']}", "red"))
+        print(colored(f"Status Code: {data['status_code']}", "green"))
+
+        print("\033[92mDetails:\033[0m")
+        print(f"\tServer: {data.get('server', 'N/A')}")
+        print(f"\tRedirected URL: {data.get('redirect_url', 'N/A')}")
+        print(f"\tAccepted Encoding: {data.get('accept_encoding', 'N/A')}")
+        print(f"\tUser-Agent: {data.get('user_agent', 'N/A')}")
+
+        print("\n\033[92mPerformance Timings:\033[0m")
+        timings = data.get("timings", {})
+        print(colored(f"\tBlocked: {timings.get('blocked', 'N/A')} ms", "green"))
+        print(colored(f"\tDNS lookup: {timings.get('dns', 'N/A')} ms", "green"))
+        print(colored(f"\tConnect: {timings.get('connect', 'N/A')} ms", "green"))
+        print(colored(f"\tSend: {timings.get('send', 'N/A')} ms", "green"))
+        print(colored(f"\tWait: {timings.get('wait', 'N/A')} ms", "green"))
+        print(colored(f"\tReceive: {timings.get('receive', 'N/A')} ms", "green"))
+
+        print(colored(f"\nTotal Time: {data.get('total_time', 'N/A')} ms", "red"))
+        print("-" * 50)
+
+#==================  Main ================================
+
+if __name__ == "__main__":
+    # File dialog for HAR file selection
+    har_file_path = filedialog.askopenfilename(
+        title="Select HAR File",
+        filetypes=[("HAR files", "*.har"), ("All files", "*.*")]
+    )
+
+    if not har_file_path:
+        print("\nNo file selected. Exiting.")
+        exit()
+
+    try:
+        # Load HAR data
+        har_data = harLoader.load_har(har_file_path)
+
+        # Extract full URLs for bad status detection
+        full_urls = urlDetails.extract_urls(har_data, extract_domains=False)
+        bad_urls = urlDetails.highlight_bad_status(full_urls)
+
+        # Extract domains/SNI or full URL list
+        user_choice = messagebox.askquestion(
+            "Extract Mode",
+            "Would you like to extract only domains? (Yes) or full URL list (No)?"
+        )
+        extract_domains = user_choice == "yes"
+
+        # Extract domains/SNI or full URLs based on user choice
+        urls = full_urls if not extract_domains else urlDetails.extract_urls(har_data, extract_domains=True)
+
+        # Display extracted data and bad URLs in terminal
+        display_terminal_data(urls, bad_urls)
+
+        # Prompt for exporting data AFTER displaying it
+        export_choice = messagebox.askquestion(
+            "Export Data",
+            "Do you want to export the displayed data to a text file? (Yes to proceed)"
+        )
+        if export_choice == "yes":
+            file_name = filedialog.asksaveasfilename(
+                title="Save Extracted Data",
+                defaultextension=".txt",
+                filetypes=[("Text Files", "*.txt"), ("All Files", "*.*")]
+            )
+            if file_name:
+                export_to_text(file_name, urls)
+                print(f"\nData successfully exported to {file_name}")
+            else:
+                print("File name not provided. Export skipped.")
+
+        # Performance Analysis Option
+        while True:
+            performance_choice =input(
+                "\033[92m\nDo you want to perform performance analysis on a URL, domain, or keyword? Type 'yes' to analyze or 'no' to skip: \033[0m"
+            ).strip().lower()
+
+            if performance_choice == "no":  # Exit performance analysis loop
+                print(colored("Skipping performance analysis...","green"))
+                break
+            elif performance_choice == "yes":
+                target_keyword = input(
+                    "\033[92m\nEnter a keyword, domain, or URL for performance analysis: \033[0m"
+                ).strip()
+                if target_keyword:
+                    # Perform analysis for the given keyword/URL
+                    performance_data = urlPerformanceAnalysis.analyze_performance(
+                        har_data, target_keyword.strip()
+                    )
+
+                    # Call display_performance_data to beautify results
+                    display_performance_data(performance_data)
+
+                # Prompt the user if they want to analyze another URL
+                repeat_choice =input(
+                    "\033[92m\nDo you want to analyze another URL or keyword? Type 'yes' to analyze or 'no' to skip: \033[0m"
+                ).strip().lower()
+                if repeat_choice == "no":
+                    print(colored("Exiting performance analysis loop...","green"))
+                    break
+
+        # SAML Decoding Option
+        saml_choice = input(
+            "\033[92m\nDo you want to decode SAML responses? (yes/no): \033[0m"
+        ).strip().lower()
+        if saml_choice == "yes":
+            saml_requests = samlDecoder.detect_saml(har_data)
+            saml_data = []
+            for req in saml_requests:
+                try:
+                    decoded_data = samlDecoder.decode_saml(req)
+                    parsed_data = samlDecoder.parse_saml_xml(decoded_data)
+                    saml_data.append(parsed_data)
+                except Exception as e:
+                    print(colored(f"Failed to decode SAML response: {e}","green"))
+            if saml_data:
+                print("\n*** Decoded SAML Responses ***")
+                for i, saml in enumerate(saml_data, start=1):
+                    print(f"SAML [{i}]:")
+                    print(f"Issuer: {saml.get('Issuer')}")
+                    print(f"Audience: {saml.get('Audience')}")
+                    print(f"NameID: {saml.get('NameID')}")
+                    print(f"NotOnOrAfter: {saml.get('NotOnOrAfter')}\n")
+            else:
+                print(colored("No SAML responses detected.","green"))
+            
+        # Restart or Exit
+        print(colored("\nAll tasks are completed.","green"))
+        print("Exiting the program. Vanishing!")
+        exit()
+            
+    except FileNotFoundError:
+        print("The selected file could not be found. Please select a valid HAR file.")
+    except json.JSONDecodeError:
+        print("Failed to parse the HAR file.")
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}")
+		
+		
+
+======================================================= lAST KNOWN GOOD V2 ==================================================
+
+
+
+import harLoader
+import urlDetails
+import urlPerformanceAnalysis
+import samlDecoder
+import tkinter as tk
+from tkinter import filedialog, simpledialog, messagebox
+import inspect
+import json
+
+
+def display_terminal_data(urls, bad_urls):
+    """Display extracted URLs or domains in the terminal."""
+    print("\n--- Extracted Data ---\n")
+    for url in urls:
+        if "domain" in url:  # Handle domain extraction
+            print(f"Domain: {url['domain']}")
+        elif "url" in url:  # Handle full URL extraction
+            print(f"URL: {url['url']}, Status Code: {url.get('status_code', 'N/A')}")
+            if url.get("post_data"):
+                print(f"Post Data: {url['post_data']}")
+            if url.get("timings"):
+                print(f"Timings: {url.get('timings')}\n")
+    print("\n--- URLs with Errors (4xx / 5xx) ---\n")
+    for bad_url in bad_urls:
+        print(f"URL: {bad_url['url']}, Status Code: {bad_url['status_code']}")
+
+def export_to_text(file_name, data):
+    """Export data to a text file."""
+    with open(file_name, "w", encoding="utf-8") as f:
+        for item in data:
+            if "domain" in item:
+                f.write(item["domain"] + "\n")
+            elif "url" in item:
+                f.write(f"URL: {item['url']}, Status Code: {item.get('status_code', 'N/A')}\n")
+                if item.get("post_data"):
+                    f.write(f"Post Data: {item['post_data']}\n")
+                if item.get("timings"):
+                    f.write(f"Timings: {item['timings']}\n\n")
+        print(f"Data successfully exported to {file_name}")
+        
+#==================  Main ================================
+
+if __name__ == "__main__":
+    # File dialog for HAR file selection
+    har_file_path = filedialog.askopenfilename(
+        title="Select HAR File",
+        filetypes=[("HAR files", "*.har"), ("All files", "*.*")]
+    )
+
+    if not har_file_path:
+        print("\nNo file selected. Exiting.")
+        exit()
+
+    try:
+        # Load HAR data
+        har_data = harLoader.load_har(har_file_path)
+
+        # Extract full URLs for bad status detection
+        full_urls = urlDetails.extract_urls(har_data, extract_domains=False)
+        bad_urls = urlDetails.highlight_bad_status(full_urls)
+
+        # Extract domains/SNI or full URL list
+        user_choice = messagebox.askquestion(
+            "Extract Mode",
+            "Would you like to extract only domains? (Yes) or full URL list (No)?"
+        )
+        extract_domains = user_choice == "yes"
+
+        # Extract domains/SNI or full URLs based on user choice
+        urls = full_urls if not extract_domains else urlDetails.extract_urls(har_data, extract_domains=True)
+
+        # Display extracted data and bad URLs in terminal
+        display_terminal_data(urls, bad_urls)
+
+        # Prompt for exporting data AFTER displaying it
+        export_choice = messagebox.askquestion(
+            "Export Data",
+            "Do you want to export the displayed data to a text file? (Yes to proceed)"
+        )
+        if export_choice == "yes":
+            file_name = filedialog.asksaveasfilename(
+                title="Save Extracted Data",
+                defaultextension=".txt",
+                filetypes=[("Text Files", "*.txt"), ("All Files", "*.*")]
+            )
+            if file_name:
+                export_to_text(file_name, urls)
+                print(f"\nData successfully exported to {file_name}")
+            else:
+                print("File name not provided. Export skipped.")
+
+        # Performance Analysis Option
+        while True:
+            performance_choice = input(
+            "\nDo you want to perform performance analysis on a URL, domain, or keyword? Type 'yes' to analyze or 'no' to skip: "
+        ).strip().lower()
+
+            if performance_choice == "no":  # Exit performance analysis loop
+                print("Skipping performance analysis...")
+                break
+            elif performance_choice == "yes":
+                target_keyword = input(
+                "\nEnter a keyword, domain, or URL for performance analysis: "
+            ).strip()
+                if target_keyword:
+                # Perform analysis for the given keyword/URL
+                    performance_data = urlPerformanceAnalysis.analyze_performance(
+                    har_data, target_keyword.strip()
+                )
+                # Display results in the terminal
+                    if performance_data:
+                        print("\n--- Performance Analysis Results ---")
+                    for performance in performance_data:
+                        print(f"URL: {performance['url']}")
+                        print(f"Status Code: {performance['status_code']}")
+                        print(f"Timings: {performance['timings']}")
+                        print(f"Total Time: {performance['total_time']} ms\n")
+                else:
+                    print("No matching results found for performance analysis.")
+
+            # Prompt the user if they want to analyze another URL
+            repeat_choice = input(
+                "\nDo you want to analyze another URL or keyword? Type 'yes' to analyze or 'no' to skip: "
+            ).strip().lower()
+            if repeat_choice == "no":
+                print("Exiting performance analysis loop...")
+                break
+
+        # SAML Decoding Option
+        saml_choice = input(
+            "\nDo you want to decode SAML responses? (yes/no): "
+        ).strip().lower()
+        if saml_choice == "yes":
+            saml_requests = samlDecoder.detect_saml(har_data)
+            saml_data = []
+            for req in saml_requests:
+                try:
+                    decoded_data = samlDecoder.decode_saml(req)
+                    parsed_data = samlDecoder.parse_saml_xml(decoded_data)
+                    saml_data.append(parsed_data)
+                except Exception as e:
+                    print(f"Failed to decode SAML response: {e}")
+            if saml_data:
+                print("\n--- Decoded SAML Responses ---")
+                for i, saml in enumerate(saml_data, start=1):
+                    print(f"SAML [{i}]:")
+                    print(f"Issuer: {saml.get('Issuer')}")
+                    print(f"Audience: {saml.get('Audience')}")
+                    print(f"NameID: {saml.get('NameID')}")
+                    print(f"NotOnOrAfter: {saml.get('NotOnOrAfter')}\n")
+            else:
+                print("No SAML responses detected.")
+            
+        # Restart or Exit
+        print("\nAll tasks are completed.")
+        print("Exiting the program. Goodbye!")
+        exit()
+            
+    except FileNotFoundError:
+        print("The selected file could not be found. Please select a valid HAR file.")
+    except json.JSONDecodeError:
+        print("Failed to parse the HAR file.")
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}")
+
+
+
+
+
+========================================================= LAST KNOWN GOOD V1 =================================================
+import harLoader
+import urlDetails
+import urlPerformanceAnalysis
+import samlDecoder
+import tkinter as tk
+from tkinter import filedialog, simpledialog, messagebox
+import inspect
+import json
+
+
+def display_terminal_data(urls, bad_urls):
+    """Display extracted URLs or domains in the terminal."""
+    print("\n--- Extracted Data ---\n")
+    for url in urls:
+        if "domain" in url:  # Handle domain extraction
+            print(f"Domain: {url['domain']}")
+        elif "url" in url:  # Handle full URL extraction
+            print(f"URL: {url['url']}, Status Code: {url.get('status_code', 'N/A')}")
+            if url.get("post_data"):
+                print(f"Post Data: {url['post_data']}")
+            if url.get("timings"):
+                print(f"Timings: {url.get('timings')}\n")
+    print("\n--- URLs with Errors (4xx / 5xx) ---\n")
+    for bad_url in bad_urls:
+        print(f"URL: {bad_url['url']}, Status Code: {bad_url['status_code']}")
+
+def export_to_text(file_name, data):
+    """Export data to a text file."""
+    with open(file_name, "w", encoding="utf-8") as f:
+        for item in data:
+            if "domain" in item:
+                f.write(item["domain"] + "\n")
+            elif "url" in item:
+                f.write(f"URL: {item['url']}, Status Code: {item.get('status_code', 'N/A')}\n")
+                if item.get("post_data"):
+                    f.write(f"Post Data: {item['post_data']}\n")
+                if item.get("timings"):
+                    f.write(f"Timings: {item['timings']}\n\n")
+        print(f"Data successfully exported to {file_name}")
+        
+#==================  Main ================================
+
+if __name__ == "__main__":
+    # File dialog for HAR file selection
+    har_file_path = filedialog.askopenfilename(
+        title="Select HAR File",
+        filetypes=[("HAR files", "*.har"), ("All files", "*.*")]
+    )
+
+    if not har_file_path:
+        print("\nNo file selected. Exiting.")
+        exit()
+
+    try:
+        # Load HAR data
+        har_data = harLoader.load_har(har_file_path)
+
+        while True:  # Keep looping for multiple user-triggered tasks
+            try:
+                # Extract full URLs for bad status detection
+                full_urls = urlDetails.extract_urls(har_data, extract_domains=False)
+                bad_urls = urlDetails.highlight_bad_status(full_urls)
+
+                # Extract domains/SNI or full URL list
+                user_choice = messagebox.askquestion(
+                    "Extract Mode",
+                    "Would you like to extract only domains? (Yes) or full URL list (No)?"
+                )
+                extract_domains = user_choice == "yes"
+
+                # Extract domains/SNI or full URLs based on user choice
+                urls = full_urls if not extract_domains else urlDetails.extract_urls(har_data, extract_domains=True)
+
+                # Display extracted data and bad URLs in terminal
+                display_terminal_data(urls, bad_urls)
+
+                # Prompt for exporting data AFTER displaying it
+                export_choice = messagebox.askquestion(
+                    "Export Data",
+                    "Do you want to export the displayed data to a text file? (Yes to proceed)"
+                )
+                if export_choice == "yes":
+                    file_name = filedialog.asksaveasfilename(
+                        title="Save Extracted Data",
+                        defaultextension=".txt",
+                        filetypes=[("Text Files", "*.txt"), ("All Files", "*.*")]
+                    )
+                    if file_name:
+                        export_to_text(file_name, urls)
+                        print(f"\nData successfully exported to {file_name}")
+                    else:
+                        print("File name not provided. Export skipped.")
+
+                # Performance Analysis Option
+                performance_choice = input(
+                    "\nDo you want to perform performance analysis? (yes/no): "
+                ).strip().lower()
+                if performance_choice == "yes":
+                    target_keyword = input(
+                        "\nEnter a keyword, domain, or URL for performance analysis: "
+                    ).strip()
+                    if target_keyword:
+                        performance_data = urlPerformanceAnalysis.analyze_performance(
+                            har_data, target_keyword
+                        )
+                        if performance_data:
+                            print("\n--- Performance Analysis Results ---")
+                            for performance in performance_data:
+                                print(f"URL: {performance['url']}")
+                                print(f"Status Code: {performance['status_code']}")
+                                print(f"Timings: {performance['timings']}")
+                                print(f"Total Time: {performance['total_time']} ms\n")
+                        else:
+                            print("No matching results found for performance analysis.")
+
+                # SAML Decoding Option
+                saml_choice = input(
+                    "\nDo you want to decode SAML responses? (yes/no): "
+                ).strip().lower()
+                if saml_choice == "yes":
+                    saml_requests = samlDecoder.detect_saml(har_data)
+                    saml_data = []
+                    for req in saml_requests:
+                        try:
+                            decoded_data = samlDecoder.decode_saml(req)
+                            parsed_data = samlDecoder.parse_saml_xml(decoded_data)
+                            saml_data.append(parsed_data)
+                        except Exception as e:
+                            print(f"Failed to decode SAML response: {e}")
+                    if saml_data:
+                        print("\n--- Decoded SAML Responses ---")
+                        for i, saml in enumerate(saml_data, start=1):
+                            print(f"SAML [{i}]:")
+                            print(f"Issuer: {saml.get('Issuer')}")
+                            print(f"Audience: {saml.get('Audience')}")
+                            print(f"NameID: {saml.get('NameID')}")
+                            print(f"NotOnOrAfter: {saml.get('NotOnOrAfter')}\n")
+                    else:
+                        print("No SAML responses detected.")
+
+                # Restart or Exit
+                restart_choice = input("\nDo you want to reinitiate the input or exit? (restart/exit): ").strip().lower()
+                if restart_choice == "exit":
+                    print("Exiting the program. Goodbye!")
+                    break  # Exit the loop and program
+
+            except Exception as e:
+                print(f"Error: {e}")
+
+    except FileNotFoundError:
+        print("The selected file could not be found. Please select a valid HAR file.")
+    except json.JSONDecodeError:
+        print("Failed to parse the HAR file.")
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}")

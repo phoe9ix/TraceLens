@@ -1,0 +1,48 @@
+
+
+python -m pip install haralyzer
+
+
+IDeas--
+
+https://medium.com/@rahul.fiem/har-analyzer-766ff60c9478
+
+https://haralyzer.readthedocs.io/en/latest/
+
+===============================================================
+
+Errors Faced :: 
+
+<> Seeing module not defined for the impoted helper py files called while running main.py
+	=> fix by saving the file again and checking if the called imported file do have that function or module called with correct spelling and validate with the throwback error that python was giving 
+
+<> Post data failure initially,
+	=> earlier the progtam was checking for psot data for all reqeust url which was failing as post data is available only when the defined program has body and => for get request it was failing and python aws throwing a key error , to fix that we added error handling to check for post data for all urls and if not ther then return none 
+	
+	=> When attempting to iterate through request properties:
+	If there was logic assuming that all requests or HAR entries have a postData key (e.g., iterating through entry.request without checking the keys), it would similarly fail with 'KeyError: 'postData''.
+	=> The postData field in a HAR file contains the raw payload of an HTTP request (such as a POST or PUT request) sent to a server.
+	
+	
+	=> To fetch the total time taken for loading a resource , i tried calling total tiem for the request but the json does not has that directly, its splitted into timings taken as below 
+	
+	     "timings": {
+          "blocked": 13.502000005737878,
+          "dns": -1,
+          "ssl": -1,
+          "connect": -1,
+          "send": 0.21300000000000008,
+          "wait": 46.52399999280833,
+          "receive": 4.2840000096475706,
+          "_blocked_queueing": 11.236000005737878,
+          "_blocked_proxy": 1.6869999999999998,
+          "_workerStart": -1,
+          "_workerReady": -1,
+          "_workerFetchStart": -1,
+          "_workerRespondWithSettled": -1
+        }
+		
+		=> so now we modify the function to calculate total time by adding all the values and then save the total time for the requested urls 
+		
+		
+=================================================================
