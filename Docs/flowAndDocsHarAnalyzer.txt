@@ -9,7 +9,15 @@ https://medium.com/@rahul.fiem/har-analyzer-766ff60c9478
 
 https://haralyzer.readthedocs.io/en/latest/
 
-===============================================================
+=========================================  Future Enhancements =====================================
+
+Test working and non working for a url from two files one that is already import and then take one more har input only for this feature and a target url / domain to check , (check for corner cases)
+Add server ip 
+Remote address for urls
+
+
+
+============================================================================================================================================================
 
 Errors Faced :: 
 
@@ -46,3 +54,33 @@ Errors Faced ::
 		
 		
 =================================================================
+
+<> Issues ::Some HAR exporters use -1 to mean “phase not applicable.” Summing raw values can result in an incorrect (smaller) total time.
+clamp_ms converts None or negative values to 0, ensuring total_time reflects only valid, non-negative timings
+
+   def clamp_ms(value):
+        """Return 0 for None or negative values; otherwise the original value."""
+        try:
+            if value is None or value < 0:
+                return 0
+            return value
+        except TypeError:
+            # In case value is not a number
+            return 0
+			
+                # Clamp each timing component to 0 if negative
+                blocked = clamp_ms(timings.get('blocked', 0))
+                dns = clamp_ms(timings.get('dns', 0))
+                connect = clamp_ms(timings.get('connect', 0))
+                send = clamp_ms(timings.get('send', 0))
+                wait = clamp_ms(timings.get('wait', 0))
+                receive = clamp_ms(timings.get('receive', 0))
+	
+				
+===================================================================
+
+<> Issue with saml parsing :: 
+
+Failed to decode SAML response: Failed to decode SAMLResponse: 'utf-8' codec can't decode byte 0xeb in position 4: invalid continuation byte
+No SAML responses detected.
+

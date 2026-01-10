@@ -3,10 +3,18 @@ import urlDetails
 import urlPerformanceAnalysis
 import samlDecoder
 import tkinter as tk
-from tkinter import filedialog, simpledialog, messagebox
+from tkinter import filedialog
 import json
 from termcolor import colored
 import sys
+from colorama import init
+import harComparator
+
+# Initialize colorama
+#ANSI escape codes are special sequences of characters that are embedded in text sent to a terminal or console to control formatting
+# init() this heps to transform ANSI codes to windows console color commands
+
+init()
 
 
 def display_terminal_data(urls, bad_urls):
@@ -20,50 +28,76 @@ def display_terminal_data(urls, bad_urls):
             print(f"Status Code: {url.get('status_code', 'N/A')}")
             if url.get("post_data"):
                 print(f"Post Data: {url['post_data']}")
+            if url.get('rserver'):
+                print(f"Remote Add: {url['rserver']}")
+            if url.get('Server'):
+                print(f"Server: {url['Server']}\n")
             if url.get("timings"):
                 print("Timings:")
                 for timing, value in url.get("timings", {}).items():
                     print(f"  {timing.capitalize()}: {value} ms")
+            if url.get('total_time'):
+                    print(f"Total Time: {url['total_time']}\n")
         print("-" * 50)
 
     # Always show the bad URLs section at the end (as you requested to keep this behavior)
     print(colored("\n*** URLs with Errors (4xx / 5xx) ***\n", "red"))
     for bad_url in bad_urls:
-        print(f"URL: {bad_url['url']}")
-        print(f"Status Code: {bad_url['status_code']}")
-        print("-" * 50)
+        if bad_url['status_code'] != 307:
+            print(f"URL: {bad_url['url']}")
+            print(f"Status Code: {bad_url['status_code']}")
+            print("-" * 50)
 
+def bad_url_dekhbu(bad_urls):
+    """Display bad URLs (4xx/5xx/307) with Server details."""
 
-def display_only_bad_urls(bad_urls):
-    """Display only bad URLs (4xx/5xx) in a clean block."""
     if not bad_urls:
-        print(colored("No bad URLs (4xx/5xx) found in this trace.", "yellow"))
+        print(colored("No bad URLs (4xx/5xx) or Redirects found in this trace.", "yellow"))
         return
 
-    print(colored("\n=== Bad URLs (4xx/5xx) ===", "red"))
+    print(colored("\n=== Bad URLs (4xx/5xx) or Redirect (307) ===\n", "red"))
+
     for bad_url in bad_urls:
-        print(f"URL: {bad_url.get('url', 'N/A')}")
-        print(f"Status Code: {bad_url.get('status_code', 'N/A')}")
+        url = bad_url.get("url", "N/A")
+        status = bad_url.get("status_code", "N/A")
+        server = bad_url.get("Server", "NA")
+        remote_ip = bad_url.get("rserver", "NA")
+
+        # Redirects (307)
+        if status == 307:
+            print(f"{colored('URL:', 'cyan')} {url}")
+            print(f"{colored('Status Code:', 'cyan')} {status}")
+        else:
+            print(f"{colored('URL:', 'red')} {url}")
+            print(f"{colored('Status Code:', 'red')} {status}")
+
+        print(f"{colored('Server:', 'green')} {server}")
+        print(f"{colored('Remote IP:', 'green')} {remote_ip}")
         print("-" * 50)
+
     print(colored(f"Total bad URLs: {len(bad_urls)}", "green"))
 
-
 def export_to_text(file_name, data):
-    """Export data (domains or URLs) to a text file."""
+    """Export urls to a text file."""
     with open(file_name, "w", encoding="utf-8") as f:
         for item in data:
             if "domain" in item:
                 f.write(item["domain"] + "\n")
             elif "url" in item:
-                f.write(f"URL: {item['url']}, Status Code: {item.get('status_code', 'N/A')}\n")
+                f.write(f"URL: {item['url']}\nStatus Code: {item.get('status_code', 'N/A')}\n")
+                if item.get('rserver'):
+                    f.write(f"Remote Add: {item['rserver']}\n")
+                if item.get('Server'):
+                    f.write(f"Server: {item['Server']}\n")
                 if item.get("post_data"):
                     f.write(f"Post Data: {item['post_data']}\n")
                 if item.get("timings"):
-                    f.write(f"Timings: {item['timings']}\n\n")
+                    f.write(f"Timings: {item['timings']}\n")
+                if item.get("total_time"):
+                    f.write(f"Time: {item['total_time']}\n\n")
     print(colored(f"Data successfully exported to {file_name}", "green"))
 
-
-def export_bad_urls_to_text(file_name, bad_urls):
+def export_bad_urls_to_text(file_name, bad_urls): # Not using this as part of first build, will see if need to add in future its causing extra delay for the exe in general 
 
     with open(file_name, "w", encoding="utf-8") as f:
         # Go through each bad URL item in the list to get the 'url' and 'status_code' values
@@ -81,7 +115,6 @@ def export_bad_urls_to_text(file_name, bad_urls):
     # Let the user know it worked
     print(colored("Bad URLs successfully exported to " + file_name, "green"))
     
-    
 def display_performance_data(performance_data):
     """Display URL performance data in a beautified format with additional details."""
     if not performance_data:
@@ -94,25 +127,25 @@ def display_performance_data(performance_data):
     for data in performance_data:
         print(colored(f"URL: {data.get('url', 'N/A')}", "red"))
         print(colored(f"Status Code: {data.get('status_code', 'N/A')}", "green"))
-
         print("\033[92mDetails:\033[0m")
         print(f"\tServer: {data.get('server', 'N/A')}")
+        print(f"\tRemote Address: {data.get('remote_address', 'N/A')}")
         print(f"\tRedirected URL: {data.get('redirect_url', 'N/A')}")
         print(f"\tAccepted Encoding: {data.get('accept_encoding', 'N/A')}")
         print(f"\tUser-Agent: {data.get('user_agent', 'N/A')}")
 
         print("\n\033[92mPerformance Timings:\033[0m")
         timings = data.get("timings", {})
-        print(colored(f"\tBlocked: {timings.get('blocked', 'N/A')} ms", "green"))
-        print(colored(f"\tDNS lookup: {timings.get('dns', 'N/A')} ms", "green"))
-        print(colored(f"\tConnect: {timings.get('connect', 'N/A')} ms", "green"))
-        print(colored(f"\tSend: {timings.get('send', 'N/A')} ms", "green"))
-        print(colored(f"\tWait: {timings.get('wait', 'N/A')} ms", "green"))
-        print(colored(f"\tReceive: {timings.get('receive', 'N/A')} ms", "green"))
+        print(f"\tBlocked: {timings.get('blocked', 'N/A')} ms")
+        print(f"\tDNS lookup: {timings.get('dns', 'N/A')} ms")
+        print(f"\tSsl: {timings.get('ssl', 'N/A')} ms")
+        print(f"\tConnect: {timings.get('connect', 'N/A')} ms")
+        print(f"\tSend: {timings.get('send', 'N/A')} ms")
+        print(f"\tWait: {timings.get('wait', 'N/A')} ms")
+        print(f"\tReceive: {timings.get('receive', 'N/A')} ms")
 
-        print(colored(f"\nTotal Time: {data.get('total_time', 'N/A')} ms", "red"))
+        print(colored(f"\nTotal Time: {harComparator.format_time(data.get('total_time', 'N/A'))}", "red"))
         print("-" * 50)
-
 
 def ask_to_continue():
     """
@@ -122,26 +155,31 @@ def ask_to_continue():
     user_input = input("\nPress any key to continue, or press 'Q' to quit: ").strip().lower()
     return user_input != 'q'
 
-
 def main_menu():
+    """
+    Display the main menu for the HAR Analyzer and SAML Decoder Project.
+    Includes a header with a welcome message and feedback details.
+    """
+    # Main menu options
     menu = (
-        #adding \n for line break in between so the main menu feels a little spacious 
-        "\n========== Main Menu ==========\n"
+        "\n======================= Main Menu ========================\n"
         "\n"
-        "1) Extract Domains or Complete URLs and Print\n"
+        "1) Extract Domains or Complete URLs in the trace file and Print\n"
         "\n" 
         "2) Export the total URLs from this trace file\n"
         "\n"
-        "3) View URLs with errors (4xx/5xx)\n"
+        "3) View URLs with errors (4xx/5xx) or Temporary Redirect \n"
         "\n"
         "4) Perform analysis for a URL, domain, or keyword available in the trace file\n"
         "\n"
-        "5) Decode SAML Response\n"
+        "5) Decode SAML Req-Response\n"
         "\n"
-        "6) Exit Program\n"
+        "6) Compare HAR files (Working vs Non-Working)\n"
         "\n"
+        "7) Exit Program\n"
+        "\n=========================================================\n"
     )
-    print(colored(menu, "green", attrs=["bold"])) #using termcolor to make the main menu as bold :> 
+    print(colored(menu, "green", attrs=["bold"]))  # Bold green styling for the menu
 
 ##############==================  Main ====================#############
 if __name__ == "__main__":
@@ -149,13 +187,21 @@ if __name__ == "__main__":
         # Initialize Tkinter root (only for file dialogs; no main window)
         tk_root = tk.Tk()
         tk_root.withdraw()
-
+        # Header with welcome message and feedback details
+        header = (
+            "------------------------------------------------------------\n"
+            " Welcome to TraceLens v1.0 - HAR and SAML helper tool\n"
+            " For feedback or queries, you can reach out to- Avinash Arya\n"
+            "------------------------------------------------------------\n"
+        )
+        print(colored(header, "cyan", attrs=["bold"]))
+        
         # File dialog for HAR file selection
         har_file_path = filedialog.askopenfilename(
             title="Select HAR File",
             filetypes=[("HAR files", "*.har"), ("All files", "*.*")]
         )
-        print(har_file_path)
+        # print(har_file_path)
 
         if not har_file_path:
             print("\nNo file selected. Exiting.")
@@ -172,11 +218,11 @@ if __name__ == "__main__":
         # Main loop
         while True:
             main_menu()
-            choice = input("Select an option (1-6): ").strip()
+            choice = input("Select an option (1-7): ").strip()
 
             if choice == "1":
                 # Extract Domains or Complete URLs and Print (keeps showing bad URLs at the end)
-                sub = input("\nType 'd' to print domains only, or 'u' to print full URLs: ").strip().lower()
+                sub = input("\nType 'D' to print domains only, or 'U' to print full URLs: ").strip().lower()
                 if sub == 'd':
                     display_terminal_data(domain_list, bad_urls)
                     print(colored(f"\nTotal domains: {len(domain_list)}", "green"))
@@ -191,6 +237,7 @@ if __name__ == "__main__":
 
             elif choice == "2":
                 # Export ALL URLs
+                print(colored("If input is stuck - Check background tabs for the filedailog box to give export file Name","red"))
                 file_name = filedialog.asksaveasfilename(
                     title="Save Extracted URLs",
                     defaultextension=".txt",
@@ -204,23 +251,10 @@ if __name__ == "__main__":
 
                 if not ask_to_continue():
                     break
-
+                
             elif choice == "3":
                 # View only bad URLs (4xx/5xx)
-                display_only_bad_urls(bad_urls)
-                # Optional export of just bad URLs
-                do_export = input("Export these bad URLs to a file? (yes/no): ").strip().lower()
-                if do_export == "yes":
-                    file_name = filedialog.asksaveasfilename(
-                        title="Save Bad URLs (4xx/5xx)",
-                        defaultextension=".txt",
-                        filetypes=[("Text Files", "*.txt"), ("All Files", "*.*")]
-                    )
-                    if file_name:
-                        export_bad_urls_to_text(file_name, bad_urls)
-                    else:
-                        print(colored("File name not provided. Export skipped.", "red"))
-
+                bad_url_dekhbu(bad_urls)
                 if not ask_to_continue():
                     break
 
@@ -236,6 +270,8 @@ if __name__ == "__main__":
                         break
 
                     # Run analysis directly (no initial yes/no gate)
+                    # change 
+                    
                     performance_data = urlPerformanceAnalysis.analyze_performance(har_data, target_keyword)
                     performance_data_sorted = sorted(
                         performance_data, key=lambda x: x.get("status_code", 0)
@@ -252,53 +288,86 @@ if __name__ == "__main__":
                     break
 
             elif choice == "5":
-                            # Decode SAML Responses
-                            saml_values = samlDecoder.detect_saml(har_data)
-                            decoded_items = []  # list of {"xml": xml_text, "fields": dict}
+                # Decode SAML Responses
+                saml_values = samlDecoder.detect_saml(har_data)
+                decoded_items = []  # List containing {"xml": xml_text, "fields": dict} for each SAML
 
-                            for raw in saml_values:
-                                # Preview what we’re about to decode (first 120 chars)
-                                #print("Preview:", (raw[:120] if isinstance(raw, str) else str(raw)[:120]))
-                                try:
-                                    xml_text = samlDecoder.decode_saml(raw)
-                                    fields = samlDecoder.parse_saml_xml(xml_text)
-                                    decoded_items.append({"xml": xml_text, "fields": fields})
-                                except Exception as e:
-                                    print(colored(f"Failed to decode SAML response: {e}", "red"))
+                # Step 1: Decode and Parse SAML Response
+                for raw in saml_values:
+                    # Optional: Preview the first 120 characters of raw data for debugging
+                    # print(f"Preview: {raw[:120] if isinstance(raw, str) else repr(raw[:120])}")
+                    try:
+                        xml_text = samlDecoder.decode_saml(raw)
+                        fields = samlDecoder.parse_saml_xml(xml_text)
+                        decoded_items.append({"xml": xml_text, "fields": fields})
+                    except Exception as e:
+                        print(colored(f"Failed to decode SAML response: {e}", "red"))
 
-                            if not decoded_items:
-                                print(colored("No SAML responses detected.", "yellow"))
-                            else:
-                                # Ask how to display the decoded SAML
-                                print(colored("\nChoose SAML display format:", "green"))
-                                print("1) Pretty XML")
-                                print("2) Key fields (Issuer, Audience, NameID, NotOnOrAfter)")
-                                print("3) Both")
-                                display_choice = input("Enter 1/2/3 (default: 3): ").strip() or "3"
+                # Step 2: Handle cases where no SAML responses are detected
+                if not decoded_items:
+                    print(colored("No SAML responses detected.", "yellow"))
+                else:
+                    # Step 3: Ask user how they want to display the decoded SAML response
+                    print(colored("\nChoose SAML display format:", "green"))
+                    print("1) Pretty XML")
+                    print("2) Key fields (Issuer, Audience, NameID, NotOnOrAfter, Attributes)")
+                    print("3) Both")
+                    display_choice = input("Enter 1/2/3 (default: 3): ").strip() or "3"
+                    if display_choice not in ("1", "2", "3"):
+                        display_choice = "3"  # Default to "Both" for invalid inputs
 
-                                print(colored("\n*** Decoded SAML Responses ***", "green"))
-                                for i, item in enumerate(decoded_items, start=1):
-                                    print(colored(f"\nSAML [{i}]:", "cyan"))
-                                    if display_choice == "1":
-                                        # Pretty XML only
-                                        pretty_xml = samlDecoder.pretty_print_xml(item["xml"])
-                                        print(pretty_xml)
-                                    elif display_choice == "2":
-                                        # Key fields only
-                                        print(samlDecoder.extract_key_fields_readable(item["fields"]))
-                                    else:
-                                        # Both (default if invalid selection)
-                                        pretty_xml = samlDecoder.pretty_print_xml(item["xml"])
-                                        print(pretty_xml)
-                                        print("\n" + samlDecoder.extract_key_fields_readable(item["fields"]))
-                                        
+                    # Step 4: Process and display each SAML response
+                    print(colored("\n*** Decoded SAML Responses ***", "green"))
+                    for i, item in enumerate(decoded_items, start=1):
+                        print(colored(f"\nSAML [{i}]:", "cyan"))
 
-                            if not ask_to_continue():
-                                break
+                        if display_choice == "1":
+                            # Option 1: Pretty XML only
+                            pretty_xml = samlDecoder.pretty_print_xml(item["xml"])
+                            print(pretty_xml)
 
+                        elif display_choice == "2":
+                            # Option 2: Key fields + attributes only
+                            key_fields = samlDecoder.extract_key_fields_readable(item["fields"])
+                            print(colored(key_fields,"green"))
+
+                        else:
+                            # Option 3: Both Pretty XML and Key Fields + Attributes (default choice)
+                            # Pretty XML
+                            pretty_xml = samlDecoder.pretty_print_xml(item["xml"])
+                            print(pretty_xml)
+
+                            # Key Fields (including attributes)
+                            key_fields = samlDecoder.extract_key_fields_readable(item["fields"])
+                            print(colored(key_fields,"green"))
+
+                # Step 5: Prompt user to continue or exit
+                if not ask_to_continue():
+                    break
             elif choice == "6":
+                print(colored("\nSelect NON-WORKING HAR file", "cyan"))
+                bad_har_path = filedialog.askopenfilename(
+                    title="Select NON-WORKING HAR File",
+                    filetypes=[("HAR files", "*.har"), ("All files", "*.*")]
+                )
+                if not bad_har_path:
+                    print(colored("No file selected. Returning to menu.", "red"))
+                    continue
+                bad_har_data = harLoader.load_har(bad_har_path)
+                keyword = input(
+                    "\nEnter URL or keyword to compare (press Enter for summary only): "
+                ).strip()
+                harComparator.compare_hars(
+                    har_data,
+                    bad_har_data,
+                    keyword if keyword else None
+                )
+                if not ask_to_continue():
+                    break
+
+            elif choice == "7":
                 print(colored("\nAll tasks are completed.", "green"))
-                print(colored("Mission Accomplished , Adios"),"green")
+                print(colored("Mission Accomplished , Adios","green"))
                 break
 
             else:

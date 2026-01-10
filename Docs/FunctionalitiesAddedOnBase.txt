@@ -1,0 +1,51 @@
+
+<> Changed the total time to use json.time columns for the request
+<> Added remote gateway in url performance analysis 
+	server_addresss = entry.get("serverIPAddress", "Field Missing")
+	---------- Done--------------------
+	
+	
+<> Added temprorary redirects as well to the bad url code 
+--------------Done----------------------
+	
+<> TD :: funtion to convert total time in sec / min as sson.
+
+
+---------------------------------
+<> Added "Total time to all display url and to export as well along with serer when available"
+<> Added server for blocked transactions if available also add remoote addd for ui and export.
+
+need to fix = server still shows as NA  => In HAR files (and in haralyzer): => Response headers are NOT a dict => They are a list of name/value pairs so direct callingg entry.response.get("Server") will give none and it was hitting NA
+
+fix :: 
+server = "NA"
+if entry.response.headers:
+    for header in entry.response.headers:
+        if header.get("name", "").lower() == "server":
+            server = header.get("value", "NA")
+            break
+
+-------------- Done -----------------
+
+
+<> Enhancement to add the server to the forbidden and bad urls fielddds as well
+
+=> with the changen that we did above to add server and remote add to the url show and export we have the data that we can now add it to bad url view as well :: 
+=> changes made to the bad_url_dekhbu fn to fetch rserver and server annd print as well.
+---------------Done -------------------
+
+
+HAR cmparison - 
+
+Corner case : 
+URL, let's suppose, have multiple hits in both the header trace file and one specific hit out of those hits on the non-working is getting blocked, not the first instance of that URL. It can be possible that first five URLs in the non-working also was allowed, but the sixth was blocked.
+
+
+---------------------Fixedd------------------
+
+
+<> Adding checks to see if dns stalled or tls failed in the workign / non working setups 
+
+---------------------------------------------
+
+

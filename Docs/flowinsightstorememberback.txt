@@ -1,0 +1,91 @@
+Prompt for Project Recall: HAR Analyzer and SAML Decoder
+You are working on a Python project titled HAR Analyzer and SAML Decoder. The goal of this project is to analyze HAR (HTTP Archive) files to extract useful information such as URLs, domains, performance metrics, and SAML responses, and process SAMLRequest/SAMLResponse data for further debugging and validation against Identity Provider (IdP) parameters.
+
+Project Features Implemented
+HAR File Import:
+
+Uses tkinter.filedialog to let the user select a .har file for analysis.
+Reads HAR JSON logs using harLoader.load_har().
+URL and Domain Extraction:
+
+Extracts domains or full URLs from HAR file.
+Provides options:
+Print URLs/domains and their associated details in the terminal.
+Displays URLs with error codes (such as 4xx/5xx) and allows exporting them to a text file.
+Performance Analysis:
+
+Analyzes HTTP performance for requests containing a user-specified keyword/domain.
+Extracts timing fields (blocked, dns, connect, send, wait, receive) and calculates total_time.
+Displays performance metrics along with user-agent, encoding, server, and redirect details.
+Sorts results by HTTP status code in ascending order or by response time if desired.
+Option to analyze another URL or return to the main menu.
+SAML Decoder:
+
+Detects SAMLResponse or SAMLRequest in HAR entries, including POST body (form-encoded or params) and URL query strings.
+Decodes SAML values (Base64, optional DEFLATE, XML encoding detection).
+Parses SAML XML to extract core fields:
+Issuer
+Audience
+NameID
+Expiry time (NotOnOrAfter) from <Conditions> or <SubjectConfirmationData>.
+Pretty-prints the decoded XML for readability.
+Extracts and displays formatted key fields for debugging.
+Project Structure
+app.py:
+
+Main application script.
+Contains the interactive menu logic where users select options for:
+Extracting domains or URLs.
+Exporting URLs.
+Viewing bad URLs (HTTP error codes).
+Performing performance analysis.
+Decoding SAML responses and exporting key fields or XML.
+Exiting the program.
+Helper Modules:
+
+harLoader.py: Reads and parses HAR files.
+urlDetails.py: Contains functions for extracting URLs/domains and detecting bad URLs (e.g., 4xx/5xx failures).
+urlPerformanceAnalysis.py: Provides functions to analyze HTTP timings for requests matching user-provided keywords.
+samlDecoder.py: Handles SAML detection, decoding (Base64/DEFLATE), XML parsing, pretty-printing, and field extraction.
+Key Functions in the Project
+harLoader.py
+load_har(file_path): Loads and parses the .har file into a Python dictionary.
+urlDetails.py
+extract_urls(har_data, extract_domains=False): Extracts either URLs or domains depending on the extract_domains flag.
+highlight_bad_status(full_urls): Identifies URLs with problematic HTTP status codes (e.g., 4xx/5xx).
+urlPerformanceAnalysis.py
+analyze_performance(har_data, target_keyword):
+Filters HAR entries matching target_keyword in URLs.
+Extracts HTTP timing fields and headers.
+Calculates total_time and other metrics for matched entries.
+samlDecoder.py
+detect_saml(har_data): Scans HAR entries for SAMLRequest/SAMLResponse values in POST and GET requests.
+decode_saml(saml_text): Decodes Base64 with URL-decoding/fixed padding and optional DEFLATE. Returns XML text.
+parse_saml_xml(saml_xml): Parses decoded XML and extracts core fields (Issuer, Audience, NameID, NotOnOrAfter).
+pretty_print_xml(xml_text): Formats the XML string for pretty printing.
+extract_key_fields_readable(saml_fields): Formats extracted SAML fields into human-readable text.
+Main Menu Code Workflow
+The main menu provides options for the user to select tasks. Below is how the workflow progresses for each option:
+
+Extract Domains or Complete URLs and Print:
+
+Prompts the user to choose between extracting domains (d) or URLs (u).
+Prints and/or exports the selected data.
+Export the total URLs from this trace file:
+
+Prompts the user to export all URLs to a specified file.
+View URLs with errors (4xx/5xx):
+
+Displays or exports bad URLs from the HAR file.
+Perform Performance Analysis for URL/Domain:
+
+Lets the user enter a keyword, domain, or URL for HTTP performance
+
+===================================================================
+
+
+<> Exporting to exe :: 
+
+pip install pyinstaller
+pip freeze > requirements.txt
+pyinstaller --onefile --console TraceLens.py
